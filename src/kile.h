@@ -294,6 +294,7 @@ private:
 
     void setMasterDocumentFileName(const QString& fileName);
     void clearMasterDocument();
+    void updateFileBrowserDirectory(KTextEditor::Document *doc);
 
 private Q_SLOTS:
     void toggleMasterDocumentMode();
@@ -320,6 +321,7 @@ private Q_SLOTS:
     void slotPerformCheck();
 
     void aboutEditorComponent();
+    void slotOpenFolder();
 
     /**
      * Activates (sets up the GUI for the editor part) the view.

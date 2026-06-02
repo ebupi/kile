@@ -283,6 +283,9 @@ bool LaTeXEventFilter::eventFilter(QObject* /* o */, QEvent *e)
             m_edit->selectWord(KileDocument::EditorExtension::smTex, m_view);
             return true;
         }
+        else if(me->button() == Qt::LeftButton && me->modifiers() == Qt::NoModifier) {
+            doForwardSearch(me->globalPosition().toPoint());
+        }
     }
 
     else if(e->type() == QEvent::MouseButtonPress) {

@@ -42,6 +42,8 @@
 #include <QDropEvent>
 #include <QLayout>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QChildEvent>
 #include <QMimeData>
 #include <QPixmap>
 #include <QSplitter>
@@ -1101,6 +1103,60 @@ void Manager::removeEventFilter(KTextEditor::View *view, QObject *eventFilter)
     }
 }
 
+class ViewerEventFilter : public QObject
+{
+public:
+    explicit ViewerEventFilter(QObject *parent = nullptr) : QObject(parent) {}
+
+    void registerWidget(QWidget *widget) {
+        if(!widget) {
+            return;
+        }
+        widget->installEventFilter(this);
+        const auto children = widget->findChildren<QWidget*>();
+        for(QWidget *child : children) {
+            child->installEventFilter(this);
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        if(event->type() == QEvent::ChildAdded) {
+            QChildEvent *childEvent = static_cast<QChildEvent*>(event);
+            if(childEvent->child() && childEvent->child()->isWidgetType()) {
+                QWidget *childWidget = static_cast<QWidget*>(childEvent->child());
+                registerWidget(childWidget);
+            }
+        }
+        else if(event->type() == QEvent::MouseButtonDblClick) {
+            QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+            if(mouseEvent->button() == Qt::LeftButton) {
+                QMouseEvent pressEvent(
+                    QEvent::MouseButtonPress,
+                    mouseEvent->position(),
+                    mouseEvent->globalPosition(),
+                    Qt::LeftButton,
+                    mouseEvent->buttons() | Qt::LeftButton,
+                    mouseEvent->modifiers() | Qt::ShiftModifier
+                );
+                QApplication::sendEvent(obj, &pressEvent);
+
+                QMouseEvent releaseEvent(
+                    QEvent::MouseButtonRelease,
+                    mouseEvent->position(),
+                    mouseEvent->globalPosition(),
+                    Qt::LeftButton,
+                    mouseEvent->buttons() & ~Qt::LeftButton,
+                    mouseEvent->modifiers() | Qt::ShiftModifier
+                );
+                QApplication::sendEvent(obj, &releaseEvent);
+                return true;
+            }
+        }
+        return QObject::eventFilter(obj, event);
+    }
+};
+
 //BEGIN ViewerPart methods
 
 void Manager::createViewerPart(KActionCollection *actionCollection)
@@ -1127,6 +1183,9 @@ void Manager::createViewerPart(KActionCollection *actionCollection)
         viewerInterface->setWatchFileModeEnabled(false);
         viewerInterface->setShowSourceLocationsGraphically(true);
         connect(m_viewerPart, SIGNAL(openSourceReference(QString,int,int)), this, SLOT(handleActivatedSourceReference(QString,int,int)));
+
+        ViewerEventFilter *filter = new ViewerEventFilter(this);
+        filter->registerWidget(m_viewerPart->widget());
 
         QAction *paPrintCompiledDocument = actionCollection->addAction(KStandardAction::Print, QStringLiteral("print_compiled_document"), m_viewerPart, SLOT(slotPrint()));
         paPrintCompiledDocument->setText(i18n("Print Compiled Document..."));

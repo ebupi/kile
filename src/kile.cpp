@@ -22,6 +22,7 @@
 #include <config.h>
 
 #include <QAction>
+#include <QFileDialog>
 #include <QHideEvent>
 #include <QMenuBar>
 #include <QPointer>
@@ -219,6 +220,9 @@ Kile::Kile(bool allowRestore, QWidget *parent)
 
     connect(docManager(), &KileDocument::Manager::documentNameChanged, this, &Kile::newCaption);
     connect(docManager(), &KileDocument::Manager::documentUrlChanged, this, &Kile::newCaption);
+    connect(docManager(), &KileDocument::Manager::documentUrlChanged, this, [this](KTextEditor::Document *doc) {
+        updateFileBrowserDirectory(doc);
+    });
     connect(docManager(), &KileDocument::Manager::documentReadWriteStateChanged, this, &Kile::newCaption);
 
     m_topWidgetStack = new QStackedWidget();
@@ -839,6 +843,7 @@ void Kile::setupActions()
 
     createAction(KStandardAction::New, QStringLiteral("file_new"), docManager(), [this]() { docManager()->fileNew(); });
     createAction(KStandardAction::Open, QStringLiteral("file_open"), docManager(), [this]() { docManager()->fileOpen(); });
+    createAction(i18n("Open Folder..."), QStringLiteral("file_open_folder"), QStringLiteral("folder-open"), this, &Kile::slotOpenFolder);
 
     m_actRecentFiles = KStandardAction::openRecent(docManager(), [this](const QUrl& url) { docManager()->fileOpen(url); }, this);
     m_actRecentFiles->setObjectName(QStringLiteral("file_open_recent"));
@@ -1533,6 +1538,45 @@ void Kile::activateView(QWidget* w, bool updateStruct /* = true */ )  //Needs to
     }
 
     focusTextView(view);
+    updateFileBrowserDirectory(view->document());
+}
+
+void Kile::updateFileBrowserDirectory(KTextEditor::Document *doc)
+{
+    if(doc && m_fileBrowserWidget) {
+        QUrl url = doc->url();
+        if(url.isValid() && url.isLocalFile()) {
+            QFileInfo fileInfo(url.toLocalFile());
+            m_fileBrowserWidget->setDir(QUrl::fromLocalFile(fileInfo.absolutePath()));
+        }
+    }
+}
+
+void Kile::slotOpenFolder()
+{
+    QString compileName = getCompileName();
+    QString currentDir;
+    if(QFileInfo::exists(compileName)) {
+        currentDir = QFileInfo(compileName).absolutePath();
+    }
+    else if(m_fileBrowserWidget) {
+        currentDir = m_fileBrowserWidget->currentUrl().toLocalFile();
+    }
+    if(currentDir.isEmpty()) {
+        currentDir = QDir::homePath();
+    }
+
+    QString dirPath = QFileDialog::getExistingDirectory(
+        mainWindow(),
+        i18n("Open Folder"),
+        currentDir,
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+
+    if(!dirPath.isEmpty() && m_fileBrowserWidget) {
+        m_fileBrowserWidget->setDir(QUrl::fromLocalFile(dirPath));
+        m_sideBar->showPage(m_fileBrowserWidget);
+    }
 }
 
 void Kile::updateModeStatus()
